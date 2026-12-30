@@ -14,6 +14,8 @@
  *                  binaries
  *      plat_irix.c SGI IRIX 5.3 (o32) and IRIX 6.x (o32, n32), MIPS
  *      plat_hpux.c HP-UX 10.x/11.x, PA-RISC
+ *      plat_aix.c  AIX 4.3 and 5.1, POWER and PowerPC
+ *      plat_osf.c  Tru64 UNIX 4.0 and 5.x, Alpha
  *
  *  The interface is shaped around what classic Mac OS can do:
  *

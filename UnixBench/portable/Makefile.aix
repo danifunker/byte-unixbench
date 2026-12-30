@@ -1,0 +1,99 @@
+# UnixBench portable harness - makefile for AIX on POWER and PowerPC
+#
+# Written for AIX 4.3.3 with gcc 4.2.  Build on 4.3: the binaries run on 4.3
+# and 5.1, while a 5.1 build does not run on 4.3.
+#
+#   make -f Makefile.aix             both builds
+#   make -f Makefile.aix ppc         ubench-aix-ppc: any PowerPC, scheduled
+#                                    for the 604
+#   make -f Makefile.aix com         ubench-aix-com: the instructions POWER
+#                                    and PowerPC share, so every RS/6000
+#   make -f Makefile.aix clean
+#
+# Plain make syntax, so AIX's own /usr/bin/make works.
+#
+# For IBM C, e.g.:
+#
+#   make -f Makefile.aix CC=cc CFLAGS="-qlanglvl=ansi -O2" LDFLAGS=-blibpath:/usr/lib:/lib \
+#        PPCFLAGS="-qarch=ppc -qtune=604" COMFLAGS="-qarch=com" ARITHFLAGS=
+
+CC = gcc
+
+# -O3 -ffast-math matches the UnixBench Makefile's default so scores are
+# comparable.  If you change it, quote it along with any results.
+CFLAGS   = -O3 -ffast-math
+PPCFLAGS = -mcpu=powerpc -mtune=604
+COMFLAGS = -mcpu=common
+
+# libc and libm stay shared: libc.a holds the kernel-specific parts.  gcc's
+# own library is linked in, so the target needs no gcc, and -blibpath keeps
+# gcc's directories out of the library search path stored in the binary.
+LDFLAGS = -static-libgcc -Wl,-blibpath:/usr/lib:/lib
+LIBS    = -lm
+
+# dumb_stuff() in the arith tests ignores its input, so gcc computes it at
+# compile time and measures nothing.  Quote this with any arith results.
+ARITHFLAGS = -O0
+
+DHRYFLAGS = -DTIME -DREG=register
+SRC       = ../src
+
+# Set by the variant targets.
+O         = obj-aix-ppc
+EXE       = ubench-aix-ppc
+CPUFLAGS  = $(PPCFLAGS)
+TARGETDEF = -DUB_TARGET_ppc
+
+KFLAGS = $(CFLAGS) $(CPUFLAGS)
+
+HDRS = ubench.h plat.h t_arith.h $(SRC)/dhry.h
+
+OBJS = $(O)/ubench.o $(O)/plat_aix.o $(O)/t_dhry.o $(O)/dhry_2.o \
+       $(O)/t_whets.o $(O)/t_arith.o $(O)/t_hanoi.o
+
+PASS = CC="$(CC)" CFLAGS="$(CFLAGS)" LDFLAGS="$(LDFLAGS)" LIBS="$(LIBS)" \
+       ARITHFLAGS="$(ARITHFLAGS)"
+
+all: ppc com
+
+ppc:
+	$(MAKE) -f Makefile.aix $(PASS) O=obj-aix-ppc EXE=ubench-aix-ppc \
+	    CPUFLAGS="$(PPCFLAGS)" TARGETDEF=-DUB_TARGET_ppc build
+
+com:
+	$(MAKE) -f Makefile.aix $(PASS) O=obj-aix-com EXE=ubench-aix-com \
+	    CPUFLAGS="$(COMFLAGS)" TARGETDEF=-DUB_TARGET_com build
+
+build: $(O) $(EXE)
+
+$(O):
+	mkdir $(O)
+
+$(EXE): $(OBJS)
+	$(CC) $(KFLAGS) $(LDFLAGS) -o $(EXE) $(OBJS) $(LIBS)
+
+# The runner and platform layer get the common subset, so a PowerPC build
+# can start on a POWER machine and say so.
+$(O)/ubench.o: ubench.c $(HDRS)
+	$(CC) $(CFLAGS) $(COMFLAGS) -c ubench.c -o $@
+
+$(O)/plat_aix.o: plat_aix.c plat.h
+	$(CC) $(CFLAGS) $(COMFLAGS) $(TARGETDEF) -c plat_aix.c -o $@
+
+$(O)/t_dhry.o: t_dhry.c $(HDRS)
+	$(CC) $(KFLAGS) $(DHRYFLAGS) -c t_dhry.c -o $@
+
+$(O)/dhry_2.o: $(SRC)/dhry_2.c $(HDRS)
+	$(CC) $(KFLAGS) $(DHRYFLAGS) -c $(SRC)/dhry_2.c -o $@
+
+$(O)/t_whets.o: t_whets.c $(SRC)/whets.c $(HDRS)
+	$(CC) $(KFLAGS) -c t_whets.c -o $@
+
+$(O)/t_arith.o: t_arith.c $(HDRS)
+	$(CC) $(KFLAGS) $(ARITHFLAGS) -c t_arith.c -o $@
+
+$(O)/t_hanoi.o: t_hanoi.c $(HDRS)
+	$(CC) $(KFLAGS) -c t_hanoi.c -o $@
+
+clean:
+	rm -rf obj-aix-ppc obj-aix-com ubench-aix-ppc ubench-aix-com

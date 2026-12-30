@@ -4,8 +4,8 @@ A single-executable build of UnixBench's CPU tests for systems that can't
 run the regular Perl/`make`/`fork` harness: **Windows NT** (the first
 target was NT 4.0 on PowerPC), **MS-DOS** and **classic Mac OS** (68k and
 PowerPC). There are also builds for **NetBSD/sparc** (static) and
-**Solaris 8/sparc**, for machines where one binary is handier than the
-full suite.
+**Solaris 8/sparc**, **AIX** 4.3 and 5.1, and **Tru64 UNIX**, for machines
+where one binary is handier than the full suite.
 
 | Test | Source | Indexed | Baseline |
 |---|---|---|---|
@@ -40,6 +40,27 @@ comments or declarations after statements. The only Win32 calls are ones
 NT 3.51 already had: `QueryPerformanceCounter`, `CreateThread`, `Sleep`,
 `GetVersionEx` and `GetSystemInfo`. The source files use LF line endings.
 `cl` and `nmake` accept them, but Notepad shows them as one long line.
+
+### From Linux, for Alpha, MIPS and PowerPC
+
+[tenox7/ntsdk](https://github.com/tenox7/ntsdk) runs Visual C++ 4.1 for
+each of these CPUs in Docker, so no NT machine is needed:
+
+```
+./build-ntsdk.sh            # or: ./build-ntsdk.sh alpha ppc
+```
+
+That makes the generic builds `ubench-alpha.exe`, `ubench-mips.exe` and
+`ubench-ppc.exe`. ntsdk's `ntrun` starts them but never ends a timed test,
+so run them on NT. Its Alpha compiler doesn't list the per-CPU options, so
+the Alpha CPU-specific builds below need Visual C++ 6.0's.
+
+Ready-built copies of the Alpha and PowerPC ones are in `release/`, as
+`ubench-alpha-winnt4.exe` and `ubench-ppc-winnt4.exe`. Each did a full run
+on NT 4.0 on an FPGA recreation of its machine (MiSTer): the AlphaStation
+200 core with SP6, and the RS/6000 7248 core with SP2. Neither has run on
+real hardware yet. They are also in the
+[nt4ports](https://github.com/danifunker/nt4ports) release.
 
 ## Building for PINT (NT 4.0 on ARM)
 
@@ -338,6 +359,59 @@ hpux/ubrun
   `snprintf`: `pid` is declared at the top of `main` and formatted with
   `sprintf`.
 
+## Building for AIX (POWER and PowerPC)
+
+`Makefile.aix` builds on AIX 4.3 with gcc and AIX's own `make`:
+
+```
+cd UnixBench/portable
+make -f Makefile.aix
+./ubench-aix-ppc
+```
+
+| Binary | Runs on | Kernels compiled with |
+|---|---|---|
+| `ubench-aix-ppc` | PowerPC, AIX 4.3 and 5.1 | `-O3 -ffast-math -mcpu=powerpc -mtune=604` |
+| `ubench-aix-com` | POWER and PowerPC, AIX 4.3 and 5.1 | `-O3 -ffast-math -mcpu=common` |
+
+- **Build on 4.3.** A 32-bit AIX binary runs on later releases, not on
+  earlier ones.
+- `-mcpu=common` keeps to the instructions POWER and PowerPC share, so
+  integer division goes through AIX's millicode. That build is for the
+  older RS/6000s, and slower than the PowerPC one on integer arithmetic.
+- arith is built with `-O0`, because gcc deletes its kernel otherwise.
+- `libc` stays shared; gcc's own library is linked in, so the target
+  needs no gcc.
+- The makefile's header has flags for IBM C, which have not been tried.
+- Ready-built copies, made on AIX 4.3.3 with gcc 4.2.4, are in `release/`
+  under the names above. Both ran on AIX 4.3.3 and 5.1 on an FPGA
+  recreation of the RS/6000 7248 (MiSTer), and in QEMU, not yet on real
+  hardware. `ubench-aix-com` has not been run on a POWER CPU.
+
+## Building for Tru64 UNIX (Alpha)
+
+`Makefile.osf` builds on Tru64 UNIX (Digital UNIX) 4.0 with the system's
+own DEC C and `make`. It needs the compiler, the standard headers and the
+programmer's commands (subsets `OSFCMPLRS`, `OSFINCLUDE` and `OSFPGMR`).
+
+```
+cd UnixBench/portable
+make -f Makefile.osf            # generic: ubench-tru64
+make -f Makefile.osf all        # also ev4, ev5, ev56 and ev6
+```
+
+The flags are `-std1 -O2 -inline none`, plus `-arch` and `-tune` for the
+CPU. arith is built with `-O0`. The CPU-specific builds (`ubench-tru64-ev4`
+and so on) work like the NT ones described below: they check the CPU with
+the `implver` and `amask` instructions and refuse to run on an older one
+unless you pass `-f`.
+
+Ready-built copies of all five, made on Tru64 UNIX 4.0G with Compaq C 6.1,
+are in `release/`. `ubench-tru64` and `ubench-tru64-ev4` ran on 4.0G and
+5.1B on an FPGA recreation of the AlphaStation 200 (MiSTer), not yet on
+real hardware. That machine has a 21064, so the EV5, EV56 and EV6 builds
+have only been seen to refuse it.
+
 ## CPU-specific builds
 
 `ubench.exe` is the **generic** build. It uses no CPU-specific options, so
@@ -418,6 +492,8 @@ plat_psx.c      POSIX implementation: NetBSD/sparc, Solaris/sparc, and
                 cross-checking scores
 plat_irix.c     SGI IRIX implementation
 plat_hpux.c     HP-UX (PA-RISC) implementation
+plat_aix.c      AIX (POWER and PowerPC) implementation
+plat_osf.c      Tru64 UNIX (Alpha) implementation
 ubrun.c         C stand-in for Run: runs the stock ../src programs (HP-UX)
 ubench.c/.h     runner: test table, passes, scoring, index, report
 t_dhry.c        Dhrystone main loop + Proc_1..Proc_5 (from dhry_1.c)
@@ -436,8 +512,11 @@ build-dos.sh    DJGPP cross build in Docker
 build-sparc.sh  SPARC cross build in Docker
 build-solaris.sh  Solaris 8 SPARC cross build in Docker
 build-pint.sh   NT 4.0 on ARM (PINT) cross build in Docker
+build-ntsdk.sh  NT 4.0 on Alpha, MIPS and PowerPC cross build in Docker
 Makefile.irix   SVR4 make, for IRIX 5.3 (IDO) and IRIX 6 n32 (MIPSpro), or gcc
 Makefile.hpux   HP-UX make, for HP ANSI C or gcc on PA-RISC
+Makefile.aix    AIX make, for gcc or IBM C on POWER and PowerPC
+Makefile.osf    Tru64 make, for DEC C on Alpha
 ```
 
 ## How it differs from the Unix build

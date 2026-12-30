@@ -1,0 +1,107 @@
+# UnixBench portable harness - makefile for Tru64 UNIX on Alpha
+#
+# For Digital UNIX / Tru64 UNIX 4.0 and later with the system's own C
+# compiler (DEC C or Compaq C, /usr/ccs/bin/cc, from the Standard
+# Programmer Commands and compiler subsets).  Build on 4.0: the binaries
+# run on 4.0 and 5.x.
+#
+#   make -f Makefile.osf             generic build: ubench-tru64
+#   make -f Makefile.osf ev4         one CPU-specific build: ubench-tru64-ev4
+#   make -f Makefile.osf ev5         21164
+#   make -f Makefile.osf ev56        21164A / 21164PC: BWX instructions
+#   make -f Makefile.osf ev6         21264: BWX, FIX, MVI
+#   make -f Makefile.osf all         all five
+#   make -f Makefile.osf clean
+#
+# Plain make syntax, so the system's own /usr/bin/make works.
+
+CC = cc
+
+# -O2 is full optimization within each function.  -inline none keeps the
+# compiler from inlining, which Dhrystone's rules forbid.  -std1 is strict
+# ANSI C, with the namespace opened again for the system headers.  If you
+# change any flags, quote them along with any results.
+CFLAGS = -std1 -D_OSF_SOURCE -O2 -inline none
+LIBS   = -lm
+
+# dumb_stuff() in the arith tests ignores its input.  Its divides stay at
+# -O0 whatever the compiler makes of that.  Quote this with arith results.
+ARITHFLAGS = -O0
+
+DHRYFLAGS = -DTIME -DREG=register
+SRC       = ../src
+
+# Set by the variant targets.
+O         = obj-osf
+EXE       = ubench-tru64
+CPUFLAGS  = -arch generic -tune generic
+TARGETDEF = -DUB_TARGET_generic
+
+KFLAGS = $(CFLAGS) $(CPUFLAGS)
+
+HDRS = ubench.h plat.h t_arith.h $(SRC)/dhry.h
+
+OBJS = $(O)/ubench.o $(O)/plat_osf.o $(O)/t_dhry.o $(O)/dhry_2.o \
+       $(O)/t_whets.o $(O)/t_arith.o $(O)/t_hanoi.o
+
+PASS = CC="$(CC)" CFLAGS="$(CFLAGS)" LIBS="$(LIBS)" \
+       ARITHFLAGS="$(ARITHFLAGS)"
+
+generic:
+	$(MAKE) -f Makefile.osf $(PASS) O=obj-osf EXE=ubench-tru64 \
+	    CPUFLAGS="-arch generic -tune generic" \
+	    TARGETDEF=-DUB_TARGET_generic build
+
+ev4:
+	$(MAKE) -f Makefile.osf $(PASS) O=obj-osf-ev4 EXE=ubench-tru64-ev4 \
+	    CPUFLAGS="-arch ev4 -tune ev4" TARGETDEF=-DUB_TARGET_ev4 build
+
+ev5:
+	$(MAKE) -f Makefile.osf $(PASS) O=obj-osf-ev5 EXE=ubench-tru64-ev5 \
+	    CPUFLAGS="-arch ev5 -tune ev5" TARGETDEF=-DUB_TARGET_ev5 build
+
+ev56:
+	$(MAKE) -f Makefile.osf $(PASS) O=obj-osf-ev56 EXE=ubench-tru64-ev56 \
+	    CPUFLAGS="-arch ev56 -tune ev56" TARGETDEF=-DUB_TARGET_ev56 build
+
+ev6:
+	$(MAKE) -f Makefile.osf $(PASS) O=obj-osf-ev6 EXE=ubench-tru64-ev6 \
+	    CPUFLAGS="-arch ev6 -tune ev6" TARGETDEF=-DUB_TARGET_ev6 build
+
+all: generic ev4 ev5 ev56 ev6
+
+build: $(O) $(EXE)
+
+$(O):
+	mkdir $(O)
+
+$(EXE): $(OBJS)
+	$(CC) $(KFLAGS) -o $(EXE) $(OBJS) $(LIBS)
+
+# The runner and platform layer stay generic, so a CPU-specific build can
+# start on an older CPU and say so.
+$(O)/ubench.o: ubench.c $(HDRS)
+	$(CC) $(CFLAGS) -c ubench.c -o $@
+
+$(O)/plat_osf.o: plat_osf.c plat.h
+	$(CC) $(CFLAGS) $(TARGETDEF) -c plat_osf.c -o $@
+
+$(O)/t_dhry.o: t_dhry.c $(HDRS)
+	$(CC) $(KFLAGS) $(DHRYFLAGS) -c t_dhry.c -o $@
+
+$(O)/dhry_2.o: $(SRC)/dhry_2.c $(HDRS)
+	$(CC) $(KFLAGS) $(DHRYFLAGS) -c $(SRC)/dhry_2.c -o $@
+
+$(O)/t_whets.o: t_whets.c $(SRC)/whets.c $(HDRS)
+	$(CC) $(KFLAGS) -c t_whets.c -o $@
+
+$(O)/t_arith.o: t_arith.c $(HDRS)
+	$(CC) $(KFLAGS) $(ARITHFLAGS) -c t_arith.c -o $@
+
+$(O)/t_hanoi.o: t_hanoi.c $(HDRS)
+	$(CC) $(KFLAGS) -c t_hanoi.c -o $@
+
+clean:
+	rm -rf obj-osf obj-osf-ev4 obj-osf-ev5 obj-osf-ev56 obj-osf-ev6 \
+	    ubench-tru64 ubench-tru64-ev4 ubench-tru64-ev5 \
+	    ubench-tru64-ev56 ubench-tru64-ev6
